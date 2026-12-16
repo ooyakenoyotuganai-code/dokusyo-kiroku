@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>読書管理</title>
+<meta name="claude:search" content="読書の記録と記憶の定着を管理する個人用アプリ。本棚、日々の読書記録、読書速度の分析、読書直後・翌日・1週間後の記憶チェック、統計、読書ノート、目標管理ができる。データはこのブラウザ内に保存される。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#eef2f0;--card:#fff;--ink:#1f2a33;--sub:#5d6b75;--line:#d3dcd9;--accent:#2f6f6a;--ai:#fff;--star:#d49a1f;--c1:#6b7fa3;--c2:#c27a2c;--c3:#2f6f6a;--c4:#8a8f94}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#161d21;--card:#1f2a30;--ink:#e7eeee;--sub:#9fb0b3;--line:#33444a;--accent:#5fb3a8;--ai:#10201e;--c1:#8fa5c9;--c2:#e0a05a;--c3:#5fb3a8;--c4:#9aa3a8}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#161d21;--card:#1f2a30;--ink:#e7eeee;--sub:#9fb0b3;--line:#33444a;--accent:#5fb3a8;--ai:#10201e;--c1:#8fa5c9;--c2:#e0a05a;--c3:#5fb3a8;--c4:#9aa3a8}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;line-height:1.65}
+main{max-width:760px;margin:0 auto;padding:16px 14px 64px}
+h1{font-size:1.4rem;margin:0 0 10px}h2{font-size:1.05rem;margin:0 0 8px}
+nav{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px;padding-bottom:4px}
+nav button{white-space:nowrap}nav button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px;overflow-x:auto}
+label{display:block;font-size:.8rem;color:var(--sub);margin:9px 0 2px}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+textarea{min-height:64px;resize:vertical}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1;min-width:120px}
+button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 12px}
+button.primary{background:var(--accent);color:var(--ai);border-color:var(--accent);width:100%;margin-top:12px;padding:10px;font-weight:700}
+.sub,.meta{color:var(--sub);font-size:.85rem}.warn{color:var(--c2);font-size:.85rem}
+.book{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--c4);border-radius:6px 10px 10px 6px;padding:10px 12px;margin-bottom:10px}
+.book[data-s="未読"]{border-left-color:var(--c1)}.book[data-s="読書中"]{border-left-color:var(--c2)}.book[data-s="読了"]{border-left-color:var(--c3)}
+.book h3{margin:0;font-size:1rem}.memo{white-space:pre-wrap;margin:4px 0 0;font-size:.92rem}
+.acts{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}.acts select{width:auto;padding:4px 8px}.del{margin-left:auto;color:var(--sub);font-size:.85rem}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.chips button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:4px 0}.bar i{display:block;height:100%;background:var(--accent)}
+table{border-collapse:collapse;width:100%;font-size:.88rem;margin:6px 0 14px}th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left}th{color:var(--sub);font-weight:400}
+.chart{display:flex;gap:3px;align-items:flex-end;margin:8px 0 18px}.chart div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:.6rem;color:var(--sub)}
+.chart i{display:block;width:100%;background:var(--accent);border-radius:2px 2px 0 0;min-height:1px}
+.big{font-size:1.5rem;font-weight:700}
+</style>
+</head>
+<body>
+<main><h1>読書管理</h1><div id="app"></div></main>
+<script>
+(function(){
+const KEY="reading-app-v2",ST=["未読","読書中","読了","中断"],TABS=[["home","ホーム"],["shelf","本棚"],["log","読書記録"],["check","記憶チェック"],["stats","統計"],["notes","ノート"],["goals","目標"],["set","設定"]];
+let db={books:[],logs:[],checks:[],notes:[],goals:{}},tab="home",flt="all",gf="",q="",nq="",editB=null,editL=null,editN=null,sort="new",sbk="",pend="",ok=true,msg="",cfg={},syncMsg="",syncErr="",busy=false,tm=0;
+const $=s=>document.getElementById(s),p2=n=>String(n).padStart(2,"0"),fmt=d=>d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate()),today=()=>fmt(new Date());
+const addD=(s,n)=>{const d=new Date(s+"T00:00:00");d.setDate(d.getDate()+n);return fmt(d)};
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Date.now()*10+Math.floor(Math.random()*10),bk=id=>db.books.find(b=>b.id==id),bt=id=>bk(id)?esc(bk(id).title):"(削除済み)";
+const sum=(a,f)=>a.reduce((s,x)=>s+(+f(x)||0),0),val=id=>$(id).value.trim(),num=id=>+$(id).value||0;
+const opts=(a,s)=>a.map(x=>`<option${x==s?" selected":""}>${x}</option>`).join("");
+const bopts=s=>db.books.map(b=>`<option value="${b.id}"${b.id==s?" selected":""}>${esc(b.title)}</option>`).join("");
+const bar=p=>`<div class="bar"><i style="width:${Math.max(0,Math.min(100,p))}%"></i></div>`;
+const del=(k,id)=>`<button class="del" data-act="del" data-k="${k}" data-id="${id}">${pend===k+id?"もう一度押すと削除":"削除"}</button>`;
+const hm=m=>Math.floor(m/60)+"時間"+Math.round(m%60)+"分";
+const spd=l=>{const m=sum(l,x=>x.min);return m?Math.round(sum(l,x=>x.pages)*600/m)/10:0};
+const tbl=(h,r)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr>${r.map(x=>`<tr>${x.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="${h.length}" class="sub">データがありません</td></tr>`}</table>`;
+const chart=a=>{const m=Math.max(1,...a.map(x=>x[1]));return `<div class="chart">${a.map(x=>`<div><i style="height:${Math.round(x[1]/m*70)}px" title="${x[1]}"></i><span>${x[0]}</span></div>`).join("")}</div>`};
+const prog=b=>{if(b.status==="読了")return 100;const m=Math.max(0,...db.logs.filter(l=>l.bookId==b.id).map(l=>l.ep||0));return b.pages?Math.min(100,Math.round(m/b.pages*100)):0};
+const raw=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){ok=false}},save=()=>{db.changed=Date.now();raw();auto()};
+const dl=(n,t,m)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;document.body.appendChild(a);a.click();a.remove()};
+function load(){try{const r=localStorage.getItem(KEY);if(r){db=Object.assign(db,JSON.parse(r));return}
+const o=localStorage.getItem("reading-log-v1");if(o)JSON.parse(o).forEach(b=>{db.books.push({id:b.id,title:b.title,author:b.author||"",pub:"",pubdate:"",pages:0,genres:[],status:b.status==="want"?"未読":b.status==="doing"?"読書中":"読了",start:"",end:b.date||""});if(b.memo)db.notes.push({id:uid(),bookId:b.id,type:"意見",page:"",tags:[],rel:"",text:b.memo})})}catch(e){ok=false}}
+const nbk=()=>db.books.length?"":`<p class="warn">先に「本棚」で本を登録してください。</p>`;
+const csvT=()=>[["日付","本","開始p","終了p","ページ","分","場所","気分","集中度","メモ"],...db.logs.map(l=>[l.date,(bk(l.bookId)||{}).title,l.sp,l.ep,l.pages,l.min,l.place,l.mood,l.focus,l.memo])].map(r=>r.map(c=>'"'+String(c==null?"":c).replace(/"/g,'""')+'"').join(",")).join("\n");
+const fix=()=>{db.queue=db.queue||[];db.hist=db.hist||{}};
+const cov=f=>new Promise(r=>{if(!f)return r(null);const i=new Image();i.onload=()=>{const k=Math.min(1,240/i.width),c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;c.getContext("2d").drawImage(i,0,0,c.width,c.height);r(c.toDataURL("image/jpeg",.7))};i.onerror=()=>r(null);i.src=URL.createObjectURL(f)});
+const sortB=a=>{const c={title:(x,y)=>x.title.localeCompare(y.title,"ja"),author:(x,y)=>x.author.localeCompare(y.author,"ja"),prog:(x,y)=>prog(y)-prog(x),end:(x,y)=>(y.end||"").localeCompare(x.end||"")}[sort];return c?[...a].sort(c):a};
+const ordered=()=>[...db.books.filter(b=>b.status==="未読")].sort((a,b)=>{const i=db.queue.indexOf(a.id),j=db.queue.indexOf(b.id);return (i<0?1e9:i)-(j<0?1e9:j)});
+const snap=()=>{const ds=db.logs.map(l=>l.date).sort();const first=(ds[0]||today()).slice(0,7),g=db.goals;for(let i=1;i<=36;i++){const x=new Date();x.setDate(1);x.setMonth(x.getMonth()-i);const m=fmt(x).slice(0,7);if(m<first)break;if(db.hist[m])continue;const b=db.books.filter(k=>k.status==="読了"&&(k.end||"").startsWith(m)).length,p=sum(db.logs.filter(l=>l.date.startsWith(m)),l=>l.pages);db.hist[m]={b,p,gb:g.mb||0,gp:g.mp||0,ok:!!(g.mb||g.mp)&&(!g.mb||b>=g.mb)&&(!g.mp||p>=g.mp)}}};
+const plan=()=>{const t=today(),P=db.books.filter(b=>b.pend&&b.status!=="読了");
+return `<div class="panel"><h2>読みたい本の優先順位</h2>${ordered().map((b,i)=>`<div class="acts"><span>${i+1}. ${esc(b.title)}</span><span class="del"><button data-act="mv" data-id="${b.id}" data-d="-1">▲</button> <button data-act="mv" data-id="${b.id}" data-d="1">▼</button></span></div>`).join("")||'<p class="sub">未読の本がありません</p>'}</div>
+<div class="panel"><h2>読書計画</h2><div class="row"><div><label>本</label><select id="p_b">${bopts()}</select></div><div><label>予定開始日</label><input id="p_s" type="date"></div><div><label>読了予定日(空欄で計画を消す)</label><input id="p_e" type="date"></div></div><button class="primary" data-act="savePlan">計画を保存</button>
+${tbl(["本","期間","残り","1日あたり"],P.map(b=>{const rd=Math.max(0,...db.logs.filter(l=>l.bookId==b.id).map(l=>l.ep||0)),left=b.pages?Math.max(0,b.pages-rd):0,s0=b.pstart&&b.pstart>t?b.pstart:t,d=Math.max(1,(new Date(b.pend)-new Date(s0))/864e5+1);return [esc(b.title),(b.pstart||"")+"〜"+b.pend,b.pages?left+"ページ":"-",b.pages?Math.ceil(left/d)+"ページ":"-"]}))}</div>`};
+const histP=()=>`<div class="panel"><h2>達成履歴(月ごと)</h2><p class="sub">月が変わったあと最初に開いたときに、前の月の結果を自動で保存します。目標は保存時点の値です。</p>${tbl(["月","読了冊数","目標","ページ","目標","結果"],Object.keys(db.hist).sort().reverse().map(m=>{const h=db.hist[m];return [m,h.b,h.gb||"-",h.p,h.gp||"-",h.gb||h.gp?(h.ok?"達成":"未達"):"-"]}))}</div>`;
+const more=()=>{const L=db.logs,t=today(),mo=n=>{const x=new Date();x.setDate(1);x.setMonth(x.getMonth()-n);return fmt(x).slice(0,7)};
+const wk=[...Array(8)].map((_,i)=>{const e=addD(t,-7*(7-i)),s0=addD(e,-6);return [e.slice(5),sum(L.filter(l=>l.date>=s0&&l.date<=e),l=>l.pages)]});
+const ds=L.map(l=>l.date).sort(),span=ds.length?(new Date(t)-new Date(ds[0]))/864e5+1:1,avgW=sum(L,l=>l.min)/Math.max(1,span/7);
+const B=[["〜15分",1,15],["16〜30分",16,30],["31〜60分",31,60],["61〜90分",61,90],["91分〜",91,1e9]].map(b=>{const l=L.filter(x=>x.min>=b[1]&&x.min<=b[2]);return [b[0],l.length,l.length?Math.round(sum(l,x=>x.pages)/l.length):"-"]});
+const f=p=>{const l=L.filter(x=>x.date.startsWith(p));return [sum(l,x=>x.pages),hm(sum(l,x=>x.min)),db.books.filter(k=>k.status==="読了"&&(k.end||"").startsWith(p)).length]};
+const y=t.slice(0,4),cm=[["今月("+mo(0)+")",...f(mo(0))],["先月("+mo(1)+")",...f(mo(1))],["今年("+y+")",...f(y)],["昨年("+(+y-1)+")",...f(String(+y-1))]];
+const sb=bk(sbk)||db.books.find(b=>L.some(l=>l.bookId==b.id)),tr=sb?L.filter(l=>l.bookId==sb.id&&l.min>0&&l.pages>0).sort((a,b)=>a.date.localeCompare(b.date)).map(l=>[l.date.slice(5),Math.round(l.pages*60/l.min)]):[];
+const gb=[...new Set(db.books.flatMap(b=>b.genres))];
+return `<div class="panel"><h2>週ごとのページ数(直近8週・各週の最終日)</h2>${chart(wk)}<p>1週間平均の読書時間 ${hm(avgW)}</p>
+<h2>読書時間の分布(1回あたり)</h2>${tbl(["1回の読書時間","回数","平均ページ"],B)}
+<h2>過去との比較</h2>${tbl(["期間","ページ","時間","読了冊数"],cm)}
+<h2>ジャンル別の冊数</h2>${tbl(["ジャンル","登録冊数","読了冊数"],gb.map(g=>[esc(g),db.books.filter(b=>b.genres.includes(g)).length,db.books.filter(b=>b.genres.includes(g)&&b.status==="読了").length]))}
+<h2>本ごとの読書速度の推移</h2><select id="sb">${bopts(sb&&sb.id)}</select>${chart(tr)}<p class="sub">1回ごとのページ/時間(左が古い記録)</p></div>`};
+const saveCfg=()=>{try{localStorage.setItem("reading-app-sync",JSON.stringify(cfg))}catch(e){}};
+const loadCfg=()=>{try{cfg=JSON.parse(localStorage.getItem("reading-app-sync"))||{}}catch(e){cfg={}}};
+const readCfg=()=>{if(!$("s_u"))return;cfg.url=$("s_u").value.trim();cfg.key=$("s_k").value.trim();cfg.auto=$("s_a").checked;saveCfg()};
+const auto=()=>{clearTimeout(tm);if(cfg.auto&&cfg.url&&cfg.key)tm=setTimeout(()=>doPush(true),4000)};
+async function run(au,fn){if(busy)return;busy=true;try{await fn();if(au)syncErr=""}catch(e){const m=e.name==="SyntaxError"?"URLが正しくないか、公開の設定が「全員」になっていない可能性があります。":e.name==="TypeError"?"通信に失敗しました。URL・合言葉・インターネット接続を確認してください。("+e.message+")":e.message;if(au)syncErr=m;else syncMsg=m}finally{busy=false;if(/中…$/.test(syncMsg))syncMsg=""}}
+async function getRemote(){const r=await fetch(cfg.url+(cfg.url.includes("?")?"&":"?")+"key="+encodeURIComponent(cfg.key)),j=await r.json();if(!j.ok)throw new Error(j.error==="key"?"合言葉が違います。":"読み込みに失敗しました。");return j}
+const doPush=au=>run(au,async()=>{
+ if(!cfg.url||!cfg.key)throw new Error("URLと合言葉を入力してください。");
+ if(!db.books.length&&!db.logs.length&&!db.notes.length)throw new Error("データが空なので保存しませんでした(バックアップの上書き防止)。");
+ const g=await getRemote();
+ if(g.data){const newer=cfg.last?g.savedAt>cfg.last:true;
+  if(newer){if(au)throw new Error("スプレッドシートに、この端末より新しいバックアップがあります。設定画面で「今すぐ保存」か「復元」を選んでください。");
+   if(!confirm(cfg.last?"スプレッドシートに、この端末より新しいバックアップがあります(別の端末で保存された可能性があります)。上書きしますか?":"スプレッドシートにはすでにバックアップがあります。いまのデータで上書きしますか?"))return}}
+ const r=await fetch(cfg.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:cfg.key,data:JSON.stringify(db)})}),j=await r.json();
+ if(!j.ok)throw new Error(j.error==="key"?"合言葉が違います。":"保存に失敗しました。");
+ cfg.last=new Date().toISOString();saveCfg();db.exportedAt=Date.now();raw();if(!au)syncMsg="保存しました。"});
+const doPull=()=>run(false,async()=>{
+ if(!cfg.url||!cfg.key)throw new Error("URLと合言葉を入力してください。");
+ const g=await getRemote();if(!g.data){syncMsg="スプレッドシートにバックアップがありません。";return}
+ const o=JSON.parse(g.data);if(!o.books)throw new Error("バックアップの形式が正しくありません。");
+ if(!confirm("バックアップ("+new Date(g.savedAt).toLocaleString("ja-JP")+")の内容で、いまのデータを置き換えます。よろしいですか?"))return;
+ db=Object.assign({books:[],logs:[],checks:[],notes:[],goals:{}},o);db.exportedAt=Date.now();db.changed=db.exportedAt-1;raw();cfg.last=g.savedAt;saveCfg();syncMsg="復元しました。"});
+const syncP=()=>`<div class="panel"><h2>スプレッドシートにバックアップ</h2><p class="sub">${cfg.last?"最後のバックアップ: "+new Date(cfg.last).toLocaleString("ja-JP"):"まだバックアップしていません"}</p>${syncMsg?`<p class="warn">${esc(syncMsg)}</p>`:""}
+<label>ウェブアプリのURL</label><input id="s_u" value="${esc(cfg.url)}" placeholder="https://script.google.com/macros/s/…/exec"><label>合言葉</label><input id="s_k" type="password" value="${esc(cfg.key)}" autocomplete="off">
+<label style="display:flex;gap:8px;align-items:center"><input id="s_a" type="checkbox" style="width:auto"${cfg.auto?" checked":""}>記録を保存するたびに自動でバックアップする</label>
+<button class="primary" data-act="cloudPush">今すぐ保存</button><button data-act="cloudPull" style="margin-top:8px;width:100%">スプレッドシートから復元</button><button data-act="cfgsave" style="margin-top:8px;width:100%">URLと合言葉だけ保存</button><button class="del" data-act="cfgdel" style="margin-top:8px">URLと合言葉をこの端末から消す</button></div>`;
+const V={
+home(){const t=today(),tl=db.logs.filter(l=>l.date===t),due=db.checks.filter(c=>!c.done&&c.due<=t).length,g=db.goals,mn=sum(tl,l=>l.min),ms=t.slice(0,7),md=db.books.filter(b=>b.status==="読了"&&(b.end||"").startsWith(ms)).length;
+return `${db.books.length&&(db.changed||0)>(db.exportedAt||0)?'<div class="panel"><p class="warn">まだ書き出していない記録があります。</p><button data-go="set">設定で書き出す</button></div>':""}<div class="panel"><h2>今日の読書</h2><div class="big">${mn}分 / ${sum(tl,l=>l.pages)}ページ</div>${g.dm?bar(mn/g.dm*100)+`<div class="sub">目標 ${g.dm}分</div>`:""}</div>
+<div class="panel"><h2>記憶チェック</h2><p>今日までに実施するチェック:${due}件</p><button data-go="check">チェック画面へ</button> <button data-go="log">読書を記録</button></div>
+<div class="panel"><h2>読書中の本</h2>${db.books.filter(b=>b.status==="読書中").map(b=>`<div>${esc(b.title)}</div>${bar(prog(b))}`).join("")||'<p class="sub">読書中の本はありません</p>'}</div>
+<div class="panel"><h2>今月</h2><p>読了 ${md}冊${g.mb?" / 目標 "+g.mb+"冊":""}</p></div>`},
+shelf(){const e=bk(editB)||{genres:[],status:"未読"},gs=[...new Set(db.books.flatMap(b=>b.genres))];
+const L=sortB(db.books.filter(b=>(flt==="all"||b.status===flt)&&(!gf||b.genres.includes(gf))&&(!q||(b.title+b.author).toLowerCase().includes(q.toLowerCase()))));
+return `<div class="panel"><h2>${editB?"本を編集":"本を登録"}</h2><label>書名</label><input id="f_t" value="${esc(e.title)}"><label>著者名</label><input id="f_a" value="${esc(e.author)}">
+<div class="row"><div><label>出版社</label><input id="f_p" value="${esc(e.pub)}"></div><div><label>出版年月日</label><input id="f_d" type="date" value="${esc(e.pubdate)}"></div><div><label>総ページ数</label><input id="f_n" type="number" min="0" value="${e.pages||""}"></div></div>
+<label>表紙画像(任意)</label><input id="f_c" type="file" accept="image/*"><label>ジャンル(カンマ区切りで複数可。自由に追加できます)</label><input id="f_g" list="gl" value="${esc((e.genres||[]).join(","))}"><datalist id="gl">${gs.map(g=>`<option>${esc(g)}`).join("")}</datalist>
+<div class="row"><div><label>状況</label><select id="f_s">${opts(ST,e.status)}</select></div><div><label>読書開始日</label><input id="f_b" type="date" value="${esc(e.start)}"></div><div><label>読了日</label><input id="f_e" type="date" value="${esc(e.end)}"></div></div>
+<button class="primary" data-act="saveBook">${editB?"変更を保存":"本を追加"}</button>${editB?`<button data-go="shelf" style="margin-top:8px">編集をやめる</button>`:""}</div>
+<div class="chips">${["all",...ST].map(s=>`<button data-flt="${s}" aria-pressed="${flt===s}">${s==="all"?"すべて":s}</button>`).join("")}</div>
+<div class="row"><div><input id="q" placeholder="書名・著者名で検索" value="${esc(q)}"></div><div><select id="gf"><option value="">全ジャンル</option>${gs.map(g=>`<option${g===gf?" selected":""}>${esc(g)}</option>`).join("")}</select></div><div><select id="so">${[["new","追加順"],["title","書名順"],["author","著者順"],["prog","進捗順"],["end","読了日順"]].map(o=>`<option value="${o[0]}"${sort===o[0]?" selected":""}>${o[1]}</option>`).join("")}</select></div></div><p class="sub">${L.length}冊</p>
+${L.map(b=>`<article class="book" data-s="${b.status}">${b.cover?`<img src="${b.cover}" alt="" style="float:right;width:56px;border-radius:3px;margin-left:8px">`:""}<h3>${esc(b.title)}</h3><div class="meta">${[b.author,b.pub,b.pubdate,b.pages?b.pages+"ページ":""].filter(Boolean).map(esc).join(" / ")}</div><div class="meta">${b.genres.map(esc).join("・")}${b.start?" 開始 "+b.start:""}${b.end?" 読了 "+b.end:""}</div>${b.pages?bar(prog(b))+`<div class="meta">進捗 ${prog(b)}%</div>`:""}
+<div class="acts"><select data-chg="status" data-id="${b.id}">${opts(ST,b.status)}</select><button data-act="editBook" data-id="${b.id}">編集</button>${del("Book",b.id)}</div></article>`).join("")||'<p class="sub">該当する本がありません</p>'}`},
+log(){const e=db.logs.find(x=>x.id==editL)||{},cur=db.books.find(b=>b.status==="読書中"),ls=[...db.logs].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+return `<div class="panel"><h2>${editL?"記録を編集":"読書を記録"}</h2>${nbk()}<div class="row"><div><label>日付(過去も可)</label><input id="l_d" type="date" value="${e.date||today()}"></div><div><label>本</label><select id="l_b">${bopts(e.bookId||cur&&cur.id)}</select></div></div>
+<div class="row"><div><label>開始ページ</label><input id="l_sp" type="number" min="0" value="${e.sp||""}"></div><div><label>終了ページ</label><input id="l_ep" type="number" min="0" value="${e.ep||""}"></div><div><label>読書時間(分)</label><input id="l_m" type="number" min="0" value="${e.min||""}"></div></div>
+<div class="row"><div><label>開始時刻(任意)</label><input id="l_st" type="time" value="${e.st||""}"></div><div><label>終了時刻(任意)</label><input id="l_et" type="time" value="${e.et||""}"></div></div><p class="sub">ページ数は自動計算します。時間を空欄にして時刻を入れると自動計算します。</p>
+<div class="row"><div><label>場所</label><input id="l_pl" value="${esc(e.place)}"></div><div><label>気分</label><input id="l_mo" value="${esc(e.mood)}"></div><div><label>集中度</label><select id="l_f">${opts([1,2,3,4,5],e.focus||3)}</select></div></div>
+<label>内容のメモ・感想・気づき</label><textarea id="l_me">${esc(e.memo)}</textarea><button class="primary" data-act="saveLog">${editL?"変更を保存":"記録する(記憶チェックの予定も作成)"}</button>${editL?'<button data-go="log" style="margin-top:8px">編集をやめる</button>':""}</div>
+<h2>履歴</h2>${ls.map(l=>`<article class="book" data-s="読書中"><h3>${l.date} ${bt(l.bookId)}</h3><div class="meta">p.${l.sp}〜${l.ep}(${l.pages}ページ) ${l.min}分 ${l.min?spd([l])+"ページ/時間":""} ${[l.place,l.mood].filter(Boolean).map(esc).join(" / ")} 集中度${l.focus}</div>${l.memo?`<p class="memo">${esc(l.memo)}</p>`:""}<div class="acts"><button data-act="editLog" data-id="${l.id}">編集</button>${del("Log",l.id)}</div></article>`).join("")||'<p class="sub">まだ記録がありません</p>'}`},
+check(){const t=today(),C=db.checks,due=C.filter(c=>!c.done&&c.due<=t).sort((a,b)=>a.due.localeCompare(b.due)),up=C.filter(c=>!c.done&&c.due>t).sort((a,b)=>a.due.localeCompare(b.due)),dn=C.filter(c=>c.done).sort((a,b)=>b.doneAt.localeCompare(a.doneAt));
+const sc=s=>[0,1,2,3,4].map(n=>`<option>${n}</option>`).join("");
+return `<div class="panel"><h2>評価の基準</h2>${tbl(["点","基準"],[["0","ほとんど思い出せない"],["1","単語や断片だけ思い出せる"],["2","大まかな内容を思い出せる"],["3","要点や論理関係まで説明できる"],["4","自分の言葉で説明・応用できる"]])}</div>
+<h2>実施するチェック(${due.length}件)</h2>${due.map(c=>{const prev=C.filter(x=>x.logId===c.logId&&x.done).map(x=>`${x.stage}:記憶${x.mem}/理解${x.und}`).join(" → ");
+return `<div class="panel"><b>${bt(c.bookId)}</b> <span class="sub">${c.stage}(予定 ${c.due})</span>${prev?`<div class="sub">前回: ${prev}</div>`:""}<label>本を見ずに、思い出せる内容を書く</label><textarea id="rc${c.id}"></textarea>
+<div class="row"><div><label>記憶度(0〜4)</label><select id="mm${c.id}">${sc()}</select></div><div><label>理解度(0〜4)</label><select id="un${c.id}">${sc()}</select></div></div><button class="primary" data-act="doCheck" data-id="${c.id}">結果を保存</button></div>`}).join("")||'<p class="sub">今日までに実施するチェックはありません</p>'}
+<h2>今後の予定</h2>${tbl(["予定日","本","段階"],up.map(c=>[c.due,bt(c.bookId),c.stage]))}
+<h2>履歴</h2>${dn.map(c=>`<div class="panel"><b>${bt(c.bookId)}</b> ${c.stage} <span class="sub">${c.doneAt}</span><div>記憶 ${c.mem} / 理解 ${c.und}</div><details><summary class="sub">思い出した内容</summary><p class="memo">${esc(c.recall)||"(未入力)"}</p></details></div>`).join("")||'<p class="sub">まだありません</p>'}`},
+stats(){const L=db.logs,t=today(),ds=new Set(L.map(x=>x.date)),days=ds.size;
+const agg=p=>{const l=L.filter(x=>x.date.startsWith(p));return [new Set(l.map(x=>x.bookId)).size,db.books.filter(b=>b.status==="読了"&&(b.end||"").startsWith(p)).length,sum(l,x=>x.pages),hm(sum(l,x=>x.min))]};
+let d=ds.has(t)?t:addD(t,-1),st=0;while(ds.has(d)){st++;d=addD(d,-1)}
+const days14=[...Array(14)].map((_,i)=>{const x=addD(t,-13+i);return [x.slice(8),sum(L.filter(l=>l.date===x),l=>l.pages)]});
+const mon=[...Array(6)].map((_,i)=>{const x=new Date();x.setDate(1);x.setMonth(x.getMonth()-5+i);const m=fmt(x).slice(0,7);return [m.slice(5)+"月",sum(L.filter(l=>l.date.startsWith(m)),l=>l.pages)]});
+const sl=L.filter(l=>l.min>0&&l.pages>0).map(l=>l.pages*60/l.min),fin=db.books.filter(b=>b.start&&b.end).map(b=>(new Date(b.end)-new Date(b.start))/864e5);
+const gs=[...new Set(db.books.flatMap(b=>b.genres))],gl=g=>L.filter(l=>bk(l.bookId)&&bk(l.bookId).genres.includes(g));
+const av=(a,k)=>a.length?(sum(a,x=>x[k])/a.length).toFixed(1):"-";
+return `<div class="panel"><h2>読書量</h2>${tbl(["期間","読んだ冊数","読了冊数","ページ","時間"],[["累計",...agg("")],["今年",...agg(t.slice(0,4))],["今月",...agg(t.slice(0,7))]])}
+<p>継続日数 ${st}日 / 記録した日 ${days}日 / 1日平均(記録日あたり) ${days?Math.round(sum(L,l=>l.min)/days):0}分・${days?Math.round(sum(L,l=>l.pages)/days):0}ページ / 読了までの平均 ${fin.length?Math.round(fin.reduce((a,b)=>a+b,0)/fin.length)+"日":"-"}</p>
+<h2>直近14日のページ数</h2>${chart(days14)}<h2>月別ページ数</h2>${chart(mon)}</div>
+<div class="panel"><h2>読書速度(ページ/時間)</h2><p>全体 ${spd(L)} / 最高 ${sl.length?Math.max(...sl).toFixed(1):"-"} / 最低 ${sl.length?Math.min(...sl).toFixed(1):"-"} / 1ページ平均 ${spd(L)?(60/spd(L)).toFixed(1)+"分":"-"}</p>
+<h2>本ごと</h2>${tbl(["本","速度","ページ"],db.books.filter(b=>L.some(l=>l.bookId==b.id)).map(b=>{const l=L.filter(x=>x.bookId==b.id);return [esc(b.title),spd(l),sum(l,x=>x.pages)]}))}
+<h2>ジャンルごと</h2>${tbl(["ジャンル","速度","ページ","時間"],gs.map(g=>[esc(g),spd(gl(g)),sum(gl(g),l=>l.pages),hm(sum(gl(g),l=>l.min))]))}
+<h2>集中度と速度</h2>${tbl(["集中度","速度","回数"],[1,2,3,4,5].map(f=>{const l=L.filter(x=>x.focus==f);return [f,spd(l),l.length]}))}</div>
+<div class="panel"><h2>記憶・理解度の定着</h2>${tbl(["段階","記憶度の平均","理解度の平均","件数"],["直後","翌日","1週間後"].map(s=>{const c=db.checks.filter(x=>x.done&&x.stage===s);return [s,av(c,"mem"),av(c,"und"),c.length]}))}
+<h2>ジャンルごと</h2>${tbl(["ジャンル","記憶度","理解度"],gs.map(g=>{const c=db.checks.filter(x=>x.done&&bk(x.bookId)&&bk(x.bookId).genres.includes(g));return [esc(g),av(c,"mem"),av(c,"und")]}))}<h2>本ごと</h2>${tbl(["本","記憶度","理解度","件数"],db.books.filter(b=>db.checks.some(x=>x.done&&x.bookId==b.id)).map(b=>{const c=db.checks.filter(x=>x.done&&x.bookId==b.id);return [esc(b.title),av(c,"mem"),av(c,"und"),c.length]}))}</div>${more()}`},
+notes(){const e=db.notes.find(x=>x.id==editN)||{tags:[]},T=["要約","章ごとの要約","重要な主張","根拠","印象に残った文章","疑問","反論・批判","意見","考えの変化"];
+const L=db.notes.filter(n=>!nq||(n.text+n.tags.join(" ")+n.type).toLowerCase().includes(nq.toLowerCase()));
+return `<div class="panel"><h2>${editN?"ノートを編集":"ノートを追加"}</h2>${nbk()}<div class="row"><div><label>本</label><select id="n_b">${bopts(e.bookId)}</select></div><div><label>種類</label><select id="n_t">${opts(T,e.type)}</select></div><div><label>ページ・章</label><input id="n_p" value="${esc(e.page)}"></div></div>
+<label>内容</label><textarea id="n_x">${esc(e.text)}</textarea><div class="row"><div><label>タグ(カンマ区切り)</label><input id="n_g" value="${esc(e.tags.join(","))}"></div><div><label>関連づける本(任意)</label><select id="n_r"><option value="">なし</option>${bopts(e.rel)}</select></div></div><button class="primary" data-act="saveNote">${editN?"変更を保存":"追加"}</button>${editN?'<button data-go="notes" style="margin-top:8px">編集をやめる</button>':""}</div>
+<input id="nq" placeholder="ノートを検索(本をまたいで検索)" value="${esc(nq)}" style="margin-bottom:10px">
+${L.map(n=>`<article class="book" data-s="読了"><h3>${bt(n.bookId)} <span class="meta">${esc(n.type)} ${esc(n.page)}</span></h3><p class="memo">${esc(n.text)}</p><div class="meta">${n.tags.map(t=>"#"+esc(t)).join(" ")}${n.rel?" 関連: "+bt(n.rel):""}</div><div class="acts"><button data-act="editNote" data-id="${n.id}">編集</button>${del("Note",n.id)}</div></article>`).join("")||'<p class="sub">ノートがありません</p>'}`},
+goals(){const g=db.goals,t=today(),y=t.slice(0,4),m=t.slice(0,7),w=addD(t,-6),dn=p=>db.books.filter(b=>b.status==="読了"&&(b.end||"").startsWith(p)).length;
+const I=[["yb","年間の読了冊数",dn(y),"冊"],["mb","月間の読了冊数",dn(m),"冊"],["wm","週間の読書時間(分)",sum(db.logs.filter(l=>l.date>=w),l=>l.min),"分"],["dm","1日の読書時間(分)",sum(db.logs.filter(l=>l.date===t),l=>l.min),"分(今日)"],["wp","週間のページ数",sum(db.logs.filter(l=>l.date>=w),l=>l.pages),"ページ"],["mp","月間のページ数",sum(db.logs.filter(l=>l.date.startsWith(m)),l=>l.pages),"ページ"]];
+return `<div class="panel"><h2>目標と達成率</h2>${I.map(i=>`<label>${i[1]}</label><input id="g_${i[0]}" type="number" min="0" value="${g[i[0]]||""}">${g[i[0]]?bar(i[2]/g[i[0]]*100)+`<div class="sub">${i[2]} / ${g[i[0]]}${i[3]}(${Math.round(i[2]/g[i[0]]*100)}%)</div>`:""}`).join("")}<button class="primary" data-act="saveGoals">目標を保存</button></div>
+${plan()}${histP()}`},
+set(){const csv=csvT();
+return `${syncP()}<div class="panel"><h2>データファイルの書き出し・読み込み</h2><p class="sub">${db.exportedAt?"最後の書き出し: "+fmt(new Date(db.exportedAt)):"まだ書き出していません"}。別のパソコンに移すときは、書き出したファイルを移して、そちらで読み込みます。</p><button class="primary" data-act="exp">データファイルを書き出す(JSON)</button><button data-act="expcsv" style="margin-top:8px;width:100%">記録をCSVで書き出す(Excel用)</button><label>データファイルを読み込む(今のデータは置き換わります)</label><input id="imp" type="file" accept=".json,application/json"></div>
+<div class="panel"><h2>バックアップ(JSON)</h2><p class="sub">下の文字列をコピーして、メモなどに保存してください。復元するときは貼り付けて「復元」を押します。</p><textarea id="js" style="min-height:140px">${esc(JSON.stringify(db))}</textarea><button class="primary" data-act="restore">この内容で復元(現在のデータは置き換わります)</button></div>
+<div class="panel"><h2>読書記録(CSV)</h2><textarea style="min-height:100px" readonly>${esc(csv)}</textarea></div>
+<div class="panel"><h2>データの保存場所</h2><p>データはこのブラウザの中に保存されます。別のパソコンや別のブラウザに移すときは、上のデータファイルを使ってください。借りているパソコンを返すときは、書き出したあとでブラウザのサイトデータを消してください。</p></div>`}};
+const A={
+async saveBook(){const t=val("f_t");if(!t){$("f_t").focus();return}const b=bk(editB)||{id:uid()},cv=await cov($("f_c").files[0]);Object.assign(b,{title:t,author:val("f_a"),pub:val("f_p"),pubdate:$("f_d").value,pages:num("f_n"),genres:val("f_g").split(/[,、]/).map(x=>x.trim()).filter(Boolean),status:$("f_s").value,start:$("f_b").value,end:$("f_e").value});
+if(cv)b.cover=cv;if(b.status==="読書中"&&!b.start)b.start=today();if(b.status==="読了"&&!b.end)b.end=today();if(!bk(b.id))db.books.unshift(b);editB=null;save()},
+editLog(id){editL=id;setTimeout(()=>scrollTo(0,0),0)},
+editNote(id){editN=id;setTimeout(()=>scrollTo(0,0),0)},
+mv(id,t){const O=ordered().map(b=>b.id),i=O.indexOf(+id),j=i+ +t.dataset.d;if(i<0||j<0||j>=O.length)return;[O[i],O[j]]=[O[j],O[i]];db.queue=O;save()},
+savePlan(){const b=bk($("p_b").value);if(!b)return;b.pstart=$("p_s").value;b.pend=$("p_e").value;save()},
+editBook(id){editB=id;setTimeout(()=>scrollTo(0,0),0)},
+saveLog(){const b=$("l_b").value;if(!b)return;const sp=num("l_sp"),ep=num("l_ep"),st=$("l_st").value,et=$("l_et").value;let min=num("l_m");
+if(!min&&st&&et){const f=x=>+x.slice(0,2)*60+ +x.slice(3);min=f(et)-f(st);if(min<0)min+=1440}
+const l={id:uid(),bookId:+b,date:$("l_d").value||today(),sp,ep,pages:ep>=sp&&ep?ep-sp+1:0,min,st,et,place:val("l_pl"),mood:val("l_mo"),focus:+$("l_f").value,memo:val("l_me")};
+const o=db.logs.find(x=>x.id==editL);if(o){const nd=l.date!==o.date;Object.assign(o,l,{id:o.id});db.checks.filter(c=>c.logId===o.id).forEach(c=>{c.bookId=o.bookId;if(nd&&!c.done)c.due=addD(l.date,{"直後":0,"翌日":1,"1週間後":7}[c.stage])});editL=null;save();return}db.logs.push(l);[["直後",l.date],["翌日",addD(l.date,1)],["1週間後",addD(l.date,7)]].forEach(s=>db.checks.push({id:uid(),logId:l.id,bookId:l.bookId,stage:s[0],due:s[1],done:false}));
+const bo=bk(b);if(bo&&bo.status==="未読"){bo.status="読書中";bo.start=bo.start||l.date}save()},
+doCheck(id){const c=db.checks.find(x=>x.id==id);if(!c)return;Object.assign(c,{done:true,recall:$("rc"+id).value.trim(),mem:+$("mm"+id).value,und:+$("un"+id).value,doneAt:today()});save()},
+saveNote(){const x=val("n_x");if(!x||!$("n_b").value)return;const o=db.notes.find(x=>x.id==editN),n={id:o?o.id:uid(),bookId:+$("n_b").value,type:$("n_t").value,page:val("n_p"),text:x,tags:val("n_g").split(/[,、]/).map(s=>s.trim()).filter(Boolean),rel:$("n_r").value};if(o)Object.assign(o,n);else db.notes.unshift(n);editN=null;save()},
+saveGoals(){["yb","mb","wm","dm","wp","mp"].forEach(k=>db.goals[k]=num("g_"+k));save()},
+cloudPush(){readCfg();syncMsg="保存中…";draw();return doPush(false)},
+cloudPull(){readCfg();syncMsg="復元中…";draw();return doPull()},
+cfgsave(){readCfg();syncMsg="保存しました。"},
+cfgdel(){cfg={};saveCfg();syncMsg="消しました。"},
+exp(){db.exportedAt=Date.now();raw();dl("reading-data-"+today()+".json",JSON.stringify(db),"application/json")},
+expcsv(){dl("reading-log-"+today()+".csv","\ufeff"+csvT(),"text/csv")},
+restore(){try{const o=JSON.parse($("js").value);if(!o.books)throw 0;db=Object.assign({books:[],logs:[],checks:[],notes:[],goals:{}},o);save();msg=""}catch(e){msg="復元できません。コピーした文字列が途中で切れていないか確認してください。"}},
+del(id,t){const k=t.dataset.k;if(pend!==k+id){pend=k+id;return}pend="";
+if(k==="Book"){db.books=db.books.filter(b=>b.id!=id);["logs","checks","notes"].forEach(n=>db[n]=db[n].filter(x=>x.bookId!=id))}
+if(k==="Log"){db.logs=db.logs.filter(x=>x.id!=id);db.checks=db.checks.filter(x=>x.logId!=id)}
+if(k==="Note")db.notes=db.notes.filter(x=>x.id!=id);save()}};
+function draw(){fix();$("app").innerHTML=`<nav>${TABS.map(t=>`<button data-go="${t[0]}" aria-pressed="${tab===t[0]}">${t[1]}</button>`).join("")}</nav>${ok?"":'<p class="warn">このブラウザでは保存できません。ページを閉じると記録が消えます。</p>'}${msg?`<p class="warn">${msg}</p>`:""}${syncErr?`<p class="warn">自動バックアップ: ${esc(syncErr)}</p>`:""}${V[tab]()}`}
+document.addEventListener("click",e=>{const t=e.target.closest("[data-act],[data-go],[data-flt]");if(!t)return;const a=t.dataset.act;if(a!=="del")pend="";
+if(t.dataset.go){tab=t.dataset.go;editB=editL=editN=null;msg="";syncMsg=""}else if(t.dataset.flt!==undefined)flt=t.dataset.flt;else if(A[a]){Promise.resolve(A[a](t.dataset.id,t)).then(draw);return}draw()});
+document.addEventListener("change",e=>{const t=e.target;if(t.dataset.chg==="status"){const b=bk(t.dataset.id);if(b){b.status=t.value;if(t.value==="読書中"&&!b.start)b.start=today();if(t.value==="読了"&&!b.end)b.end=today();save()}}
+else if(t.id==="q")q=t.value;else if(t.id==="gf")gf=t.value;else if(t.id==="so")sort=t.value;else if(t.id==="sb")sbk=t.value;else if(t.id==="nq")nq=t.value;else if(t.id==="imp"){const f=t.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);if(!o.books)throw 0;db=Object.assign({books:[],logs:[],checks:[],notes:[],goals:{}},o);db.exportedAt=Date.now();db.changed=db.exportedAt-1;raw();msg="読み込みました。"}catch(x){msg="このファイルは読み込めません。"}draw()};r.readAsText(f);return}else return;draw()});
+loadCfg();load();fix();snap();draw();raw();
+})();
+</script>
+</body>
+</html>
